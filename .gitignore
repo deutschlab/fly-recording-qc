@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+# QC output and the build stamp the Windows workflow writes
+qc_report*/
+build_info.json
+# local config overrides
+configs/*.local.yaml
+.DS_Store
+._*

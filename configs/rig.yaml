@@ -1,0 +1,78 @@
+# Copied from the lab's song-segmentation configs by scripts/vendor.py: the same settings, without
+# comments. Do not edit here.
+n_setups: 6
+fs_hz: 10000
+chunk_pad_s: 1.0
+n_mics: 9
+daq_dc_pedestal_v:
+- 1.7
+- 2.0
+max_board_desync_samples: 10
+max_board_offset_samples: 5000
+board_sync:
+  offset_source: ai1
+  correct_drift: true
+  min_ai1_sharpness: 10.0
+  max_abs_drift_ppm: 50.0
+max_board_tail_diff_s: 1.0
+analog_chans_in:
+- ai0
+- ai6
+- ai18
+- ai20
+- ai23
+- ai22
+- ai19
+- ai7
+- ai3
+- ai2
+- ai1
+position_names:
+- DL
+- DC
+- DR
+- ML
+- MC
+- MR
+- UL
+- UC
+- UR
+channel_map:
+  left:
+  - - 2
+    - 1
+  - - 2
+    - 2
+  - - 2
+    - 3
+  - - 2
+    - 4
+  - - 2
+    - 5
+  - - 1
+    - 6
+  - - 1
+    - 7
+  - - 1
+    - 8
+  - - 1
+    - 9
+  right:
+  - - 1
+    - 1
+  - - 1
+    - 2
+  - - 1
+    - 3
+  - - 1
+    - 4
+  - - 1
+    - 5
+  - - 2
+    - 6
+  - - 2
+    - 7
+  - - 2
+    - 8
+  - - 2
+    - 9

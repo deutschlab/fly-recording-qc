@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77.0"]  # 77: the SPDX `license` string
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "recording-qc"
+version = "0.1.0"
+description = "Quality checks for the lab's fly courtship rig recordings"
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.12",
+    "matplotlib>=3.8",
+    "pyyaml>=6.0",
+    "h5py>=3.10",
+    # pandas needs it to read the experiment-list .xlsx; plain pandas does not pull it in.
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+app = [
+    "streamlit>=1.65",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.3",
+]
+
+[project.scripts]
+recording-qc = "recording_qc.qc.cli:main"
+recording-qc-app = "recording_qc.qc.app_launch:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+# Written by scripts/vendor.py from the source repository, which lints them there; never edited here.
+extend-exclude = [
+    "src/recording_qc/io.py", "src/recording_qc/corpus.py", "src/recording_qc/provenance.py",
+    "src/recording_qc/recordings.py", "src/recording_qc/reservation.py", "src/recording_qc/rig.py",
+    "src/recording_qc/liveness.py", "src/recording_qc/song_finder.py",
+]

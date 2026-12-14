@@ -1,0 +1,15 @@
+# Recording machines listed as reserved. QC gives every recording made on a machine listed
+# here a hardware-only report (configs/qc.yaml: hardware_only_reserved): no song checks, no genotype, and
+# nothing that what the flies did can change.
+#
+# The list must equal the reserved machines of the lab's song-segmentation repository.
+# `scripts/vendor.py check` compares the two, and tests/test_vendored.py compares this file with the list
+# recorded from that repository (vendored.yaml: reserved_computers).
+#
+# Format, read by recording_qc.reservation: `reserved_computers` is a list of {computer, reason}; or an
+# empty list together with a `reserved_none_reason`; or the string UNSET, which makes every reader refuse
+# to run rather than read it as "nothing reserved".
+reserved_computers:
+  - computer: computer_1
+    reason: Reserved; its recordings get the hardware-only QC report.
+reserved_none_reason: UNSET

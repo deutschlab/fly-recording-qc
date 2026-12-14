@@ -1,0 +1,74 @@
+# Recording-QC settings that are not part of `analysis.yaml: ingest_gate`.
+#
+# Read by `recording_qc.qc.checks`.
+
+min_recording_s: 1795     # a recording shorter than this warns. The nominal run is 1800 s and the
+                          # acquisition software appends 4-5 s (see rig.yaml: max_board_tail_diff_s), so a
+                          # complete recording reads 1804-1805 s; 1795 leaves 10 s of slack and still
+                          # catches an acquisition that stopped early.
+
+still_writing_s: 120      # a board file modified within this many seconds is treated as still being
+                          # written: listed as "still recording - run again later", not checked.
+size_probe_s: 2.0         # also treated as still being written: a board file whose size changes over this
+                          # probe. Windows can leave the modified time unchanged until a file is closed, so
+                          # the time test alone can miss a recording in progress. 0 disables the probe.
+
+dead_window_s: 1.0        # silence (AC level below ingest_gate.dead_mic_abs_floor) is also tested in windows
+                          # this long, so a microphone that stops partway through a recording is caught;
+                          # the whole-file level hides it. On the lab's recordings the quietest 1 s window
+                          # of any live microphone stays well above the floor.
+dead_fail_frac: 0.5       # a channel silent in at least this share of its windows FAILS (a dead microphone);
+                          # any silent window below that share warns (it went silent for part of the run).
+
+board_gap_probe_s: 30.0  # the board-to-board lag (ai1, the same estimator as board_sync) is measured in
+                          # windows about this far apart, spread evenly from board_sync's first window to its
+                          # last, not only at the two ends.
+board_gap_window_s: 20.0  # the window each lag is measured in (as board_sync's two end windows).
+board_gap_min_probes: 5   # fewer usable probes than this and the check reports "not tested".
+board_gap_min_abs_drift_ppm: 1.0  # below this board-to-board drift the check reports "not tested". ai1 is
+                          # binary, so its lag steps by one sample every 1/|drift|; the slower the drift, the
+                          # further apart those steps and the more one of them looks like a gap. The null was
+                          # measured on real ai1 only at drifts of a few ppm; in a synthetic staircase it
+                          # rises towards the warn limit below about 0.5 ppm, so the check is trusted only
+                          # from 1 ppm.
+board_gap_low_drift_warn_samples: 1.5  # below that drift floor a step larger than this still warns: the
+                          # drift's own steps are one sample, so a bigger step is a gap at any drift.
+board_gap_warn_samples: 0.6  # warn when the lag steps by more than this many samples on top of a straight line
+                          # (a smooth drift): one board dropped or gained samples mid-run. Calibrated on
+                          # the lab's recordings: clean recordings stay below this limit, and gaps of one to
+                          # tens of samples cut into real recordings are caught and located to within about
+                          # 20 s. Not seen: a gap of two samples or more in about the first 10 s
+                          # or last 15 s of the run (inside board_sync's own end windows), and a one-sample
+                          # gap in about the first 45 s or last 40 s; near the ends a one-sample gap may also
+                          # be placed a few minutes off.
+
+video_gap_warn_frames: 4  # warn when the camera loses this many frames or more in one gap after start-up.
+                          # Normal for this rig is one frame lost now and then, rarely two, very rarely
+                          # three. Shorter gaps are counted and listed only.
+video_interval_tolerance: 0.25  # a frame interval further than this from a whole multiple of the usual one
+                          # means the frame rate changed, and lost frames cannot be counted: the file is
+                          # reported, not counted. On the camera clock, intervals are whole multiples to
+                          # within far less than this.
+video_startup_s: 5.0      # gaps in the first this-many seconds of a camera's file are listed but never warn.
+                          # The cameras lose about a second of frames while starting, within the first few
+                          # seconds; revisit if a camera's start-up loss runs longer.
+
+liveness_amber_corr: 0.5  # display only: a microphone whose song-tracking correlation is between
+                          # liveness.yaml: dead_max and this value is drawn amber (weak) in the mic map.
+
+video_timestamps_required_from: null  # YYYYMMDD, in quotes ("20270601"). From this recording date on, a
+                          # recording without both camera timestamp files, or with one that cannot be read,
+                          # FAILS (otherwise `info` when both are absent, `warn` when one is). A file that
+                          # reads but whose frames cannot be counted (the rate changed) still warns. Frame timing is taken from the camera's own
+                          # clock, never the video header, so a recording without them cannot be used. null:
+                          # off, so older copies that never carried the files are not failed.
+
+hardware_only_reserved: true  # a recording from a reserved machine (configs/reservation.yaml), or whose id
+                          # names no machine, gets a hardware-only report: pass/warn/fail per hardware check,
+                          # no song checks, no genotype, and no detail that loud song can change (clipping
+                          # events, per-channel AC levels), and no recording folder path (folders are often
+                          # named by genotype). The folder QC was pointed
+                          # at is still shown at the top: point it at a folder whose name says nothing.
+                          # An id with no machine counts only while some machine is reserved.
+hardware_only_sessions: []  # further sessions (full session ids) that get the hardware-only report, even with
+                          # hardware_only_reserved off.

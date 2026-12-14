@@ -1,0 +1,72 @@
+# Copied from the lab's song-segmentation configs by scripts/vendor.py: the same settings, without
+# comments. Do not edit here.
+seed: 42
+decimate_factor: 5
+bands:
+  pulse_hz:
+  - 170
+  - 470
+  thump_ref_hz:
+  - 20
+  - 45
+  sine_hz:
+  - 120
+  - 190
+  mains_ref_hz:
+  - - 45
+    - 55
+  - - 95
+    - 105
+envelope:
+  rolling_rms_ms: 100
+  detect_rms_ms: 40
+  thump_rms_ms: 200
+  pulse_smooth_ms: 5
+annotation_channel:
+  rms_ms: 100
+  hi_percentile: 95
+  lo_percentile: 20
+floor:
+  window_s: 30.0
+  percentile: 20
+  n_coarse: 300
+pulse:
+  enter_k: 3.0
+  exit_k: 1.5
+  thump_ratio_min: 1.0
+  min_duration_ms: 0
+  min_pulses: 2
+  min_in_train_ipis: 1
+  consensus_mics: 2
+  min_live_mics: 2
+  ipi_min_distance_ms: 18
+  peak_min_separation_ms: 10
+  ipi_max_ms: 100
+  ipi_peak_prominence_frac: 0.25
+  peak_prominence_noise_k: 2.5
+sine:
+  residual_k: 6.0
+  min_duration_ms: 100
+  neighborhood_s: 2.0
+  neighborhood_relax: 0.8
+segment:
+  merge_gap_s: 0.5
+  pad_overlap_merge_s: 2.0
+acceptance:
+  ipi_band_ms:
+  - 20
+  - 60
+peak_label_guard:
+  min_ipi_in_band_frac: 0.8
+  min_ipis_to_gate: 5
+  qc_tol_ms: 5.0
+sine_negative_gate:
+  sine_band_hz:
+  - 120
+  - 180
+  pulse_band_hz:
+  - 200
+  - 400
+  max_pulse_to_sine_ratio: 1.0
+  welch_nperseg: 1024
+  welch_overlap_frac: 0.5

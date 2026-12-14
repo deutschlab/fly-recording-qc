@@ -1,0 +1,20 @@
+# Copied from the lab's song-segmentation configs by scripts/vendor.py: the same settings, without
+# comments. Do not edit here.
+song_band_hz:
+- 150
+- 500
+rms_ms: 10.0
+decimate_q: 100
+min_song_s: 5.0
+min_quiet_s: 5.0
+seg_seconds: 60
+bout_ms: 300
+dead_max: 0.2
+dead_rms: 0.3
+min_tests: 2
+null_shifts: 1000
+rise_null_shifts: 200
+rise_null_max_overlap: 0.1
+rise_null_min_lag_s: 10.0
+boot_iters: 1000
+active_mult: 3.0

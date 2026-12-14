@@ -1,0 +1,6 @@
+# The copied audio core is checked by sha256 (vendored.yaml). Git for Windows checks files out
+# with CRLF by default, which would change every hash on the build machine, so text stays LF everywhere.
+* text=auto eol=lf
+*.h5 binary
+*.png binary
+*.xlsx binary

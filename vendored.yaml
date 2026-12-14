@@ -1,0 +1,129 @@
+# Written by scripts/vendor.py. Mirrored files must keep `sha256` (tests/test_vendored.py);
+# forked files belong to this repository and record where they came from only.
+source_repository: the lab's song-segmentation repository
+commit: 08ab371a3e8ca746d63ef6fcc978b537c697f88e
+reserved_computers:
+- computer_1
+mirrored:
+  src/recording_qc/io.py:
+    source: src/courtship/io.py
+    source_sha256: f294ae30b64413692513ac50840e1ccd5ab90d4aa36f106a4d1f921bf0e6b95c
+    sha256: b5ecbed695366b74fee8ffbd5607baa643524af6fdf8ddb69980f7a47b0915df
+  src/recording_qc/corpus.py:
+    source: src/courtship/corpus.py
+    source_sha256: 36229f15e43f864ff4bb608851d98dcf6aebea7dca63f2d8fea298e6d10e7be2
+    sha256: 0fbbf76ca8ce70059738d87094ba11846733a8ee4a2bc37923313851620b56ff
+  src/recording_qc/provenance.py:
+    source: src/courtship/provenance.py
+    source_sha256: 442e99811299baed42a690cade7d703a4dbdcc46679afbc58ab21d93da572239
+    sha256: 217843e0d27cdb1747d23ad3d933636cfacef222702ce2c06bbe2b551c6d7cc6
+  src/recording_qc/recordings.py:
+    source: src/courtship/recordings.py
+    source_sha256: 6c271c2cb7523de3abf0a1e61494f1db6724f3966e62989a66971411b6349db1
+    sha256: 10d695ac42a1a58940086f8c72e7fafefcd0248f2d9d082060ada60b7e755782
+  src/recording_qc/reservation.py:
+    source: src/courtship/reservation.py
+    source_sha256: 2b469da8cb4fd3f4c74bb6b01f9111f0d04b1a932c5f6f6551f47417b8dec467
+    sha256: a789b74bf2338d5f7a5c4452b918371a4980dc2e8f1901426421b984da54f4e7
+  src/recording_qc/rig.py:
+    source: src/courtship/rig.py
+    source_sha256: 88ea319d82b1541a3311035e4c3eb45932646ced6a3ad81fee64d8186733bd87
+    sha256: b5b9dda8c277f44c23240fb6b88a4845c4bd9ca04ad3107474ccfad590792fb4
+  src/recording_qc/liveness.py:
+    source: src/courtship/liveness.py
+    source_sha256: 56c9ccf2923459429b70c3c2159f9c7617b5af37c0d04cfa2dfb6d96f6eb10f0
+    sha256: 5dd880f94f7a58f5c342d84b038cd8f384f95844b40061494437cb47feb983c3
+  src/recording_qc/song_finder.py:
+    source: src/courtship/song_finder.py
+    source_sha256: 49548eb7acb612acc2d922dd2ecf396420243726d7b9286fa7ead8097be7b671
+    sha256: ba4d880d74133ffb6154530f60257494c439e4086d5062fa8b2224ce37d4fc83
+  configs/rig.yaml:
+    source: configs/rig.yaml
+    source_sha256: 1a3e18eae8f11627002e2dbd5e627bd6a94f6761544bfe19c11dcb381501c95a
+    sha256: 860e8e5a2ae958d2d5af768daa5833107d846658b44cc323d50f929adeb74bbb
+  configs/liveness.yaml:
+    source: configs/liveness.yaml
+    source_sha256: 98878217d3df3ddee0ea063964f2beeded2cf50f18bd236d098951b715b9af9c
+    sha256: 12a8fa232d84170064844d071232f853934c17345169a0c41dd0d58b4494ebdf
+  configs/analysis.yaml:
+    source: configs/analysis.yaml
+    source_sha256: 8335242f94bf4d91c5cff1658537993423517171e94624b302b8c99cb3d6742d
+    sha256: 935c4d86fa827b67ba648c06088bb2de4447329cb49aab8f9e82484fecce1c1d
+  configs/song_finder.yaml:
+    source: configs/song_finder.yaml
+    source_sha256: 024cb126ef2d61361a803353f7e975e51acc7c6665d347a43ca66e7c0c657652
+    sha256: 415564e128bc130e8bf63186c70424cd97abf1b04ff075b33bb2790115290e95
+forked:
+  src/recording_qc/qc/__init__.py:
+    source: src/courtship/qc/__init__.py
+    source_sha256: 30074ca23b1401214e1b1ccbcabe90fc1c6165fee88eca39b52bf91e208ccdbb
+  src/recording_qc/qc/app.py:
+    source: src/courtship/qc/app.py
+    source_sha256: 956c2c85955bcfaccd96d38ea714e97c41e038d66f6be12cdc9299a68351c203
+  src/recording_qc/qc/app_launch.py:
+    source: src/courtship/qc/app_launch.py
+    source_sha256: 67dc79db8ca3d43b2f801ad301ef26f21c35ebc4dda8e5aa4261cba6bdb5e546
+  src/recording_qc/qc/checks.py:
+    source: src/courtship/qc/checks.py
+    source_sha256: 6c799c32fc633f9bab8090da166162e81c7c6afe76451817aa73338a1818fda1
+  src/recording_qc/qc/cli.py:
+    source: src/courtship/qc/cli.py
+    source_sha256: adc0a985cd07b58523d9e0f816eb328bc4a1bc6ffe7b00f0f77833ff35a380d0
+  src/recording_qc/qc/explain.py:
+    source: src/courtship/qc/explain.py
+    source_sha256: cd29b967a32b9dd57c3e160905162224ec3067c9767073dea2522bcfea22f8e7
+  src/recording_qc/qc/report.py:
+    source: src/courtship/qc/report.py
+    source_sha256: 484a2d73a0b1c614a28c26889bc7d84ce5fc2a16647994b20a39ebdca86b174d
+  src/recording_qc/qc/rigview.py:
+    source: src/courtship/qc/rigview.py
+    source_sha256: 299070ffcd6fd8cbbad77ac688f9011182a07cdec34a5bbcd04e7f05cbb020e0
+  src/recording_qc/qc/synthetic.py:
+    source: src/courtship/qc/synthetic.py
+    source_sha256: 13b189cbf7357029392840915840f9e83da0ee83a9abd4ed214bee8c1897c4b4
+  src/recording_qc/qc/viz.py:
+    source: src/courtship/qc/viz.py
+    source_sha256: 53483f7cb62b29033e14691a2a6d00b298f433f88945d73ddeae3284b536612d
+  README.md:
+    source: src/courtship/qc/README.md
+    source_sha256: 6b8c462f265d419fff4807c690e45efddb3eb5a92668d6dc88352169ea71be19
+  configs/qc.yaml:
+    source: configs/qc.yaml
+    source_sha256: 0991f04f4ee262814081dd719eb00d83ea562effe81f57ce80e9ddb15971f98d
+  packaging/qc_app/qc_app.spec:
+    source: packaging/qc_app/qc_app.spec
+    source_sha256: b3144ee32cd65618562db4e23a755a3d5ea6a3d1c78cc682c03f17e669eacb43
+  packaging/qc_app/qc_app_entry.py:
+    source: packaging/qc_app/qc_app_entry.py
+    source_sha256: e01f8fc8a53927351c1af676eb33a1a5c1c9e993b268d79c4a2220bd4a2fe481
+  .github/workflows/build-qc-app.yml:
+    source: .github/workflows/build-qc-app.yml
+    source_sha256: 0a4e239da044e58832806febe302056c005011633a67666e711b361714f01d00
+  scripts/setup_qc.command:
+    source: scripts/setup_qc.command
+    source_sha256: 99995512734678bdd193b01a649236ca04a1790bca6a66b420ac6d08d69466cf
+  scripts/launch_qc_app.command:
+    source: scripts/launch_qc_app.command
+    source_sha256: d0ac8c1aff81f63d38c8d6ff2018dbbc84e8434a9c567cd086e1b71eb12cca41
+  tests/test_qc.py:
+    source: tests/test_qc.py
+    source_sha256: 9a67b4959da75d5d57f917605f8ffccd169e29ccc8ff64f59f4b6264f507a35f
+  tests/test_qc_flow.py:
+    source: tests/test_qc_flow.py
+    source_sha256: edd440eeafb615d1bfc054660b36025e03b4312b5ceab06c89c32e0bbca2f9db
+  tests/test_qc_new_recordings.py:
+    source: tests/test_qc_new_recordings.py
+    source_sha256: 9c5b4f3ccc76bd25438b17b4fc5d552aae98b3b1a8e19b31c63d3c16715be60a
+  tests/test_config_reads.py:
+    source: tests/test_config_reads.py
+    source_sha256: 1ff3e7868cca6a6bedf490ff03725bad88aacd181ea6339a4fb61f42f5c9fb10
+  tests/test_provenance_repo.py:
+    source: tests/test_provenance_repo.py
+    source_sha256: 97c34dbf1e006b0a20f2407f8652b9580ab0026f0e32987bb19d5d45aea86872
+  configs/reservation.yaml:
+    source: configs/reservation.yaml
+    source_sha256: eec4c529a73c96abc9c17d30904cc4f533d38da059cd4db673fe0de53595ba43
+  configs/metadata_supplement.yaml:
+    source: configs/metadata_supplement.yaml
+    source_sha256: 012a414ce48ff0dbf2be2243c6047a76e79ffb47b9d00ee90327faac9a8dd608
+transform_python: '3.13'

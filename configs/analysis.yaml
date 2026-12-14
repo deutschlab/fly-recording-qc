@@ -1,0 +1,24 @@
+# Copied from the lab's song-segmentation configs by scripts/vendor.py: the same settings, without
+# comments. Do not edit here.
+ingest_gate:
+  expected_setups:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  systemtime_vs_ai1_warn_samples: 100
+  dead_mic_peak_frac: 0.05
+  dead_mic_abs_floor: 0.002
+  rail_hi_below_2x_pedestal_v: 0.0742
+  rail_lo_v: 0.0125
+  rail_band_v: 0.03
+  clip_run_min: 3
+  rail_window_s: 1.0
+  rail_stuck_frac: 0.5
+  max_recon_attempts: 8
+  min_split_sessions: 5
+  power_effect_d: 1.0
+  power_alpha: 0.05
+random_seed: 42

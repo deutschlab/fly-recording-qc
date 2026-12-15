@@ -19,9 +19,9 @@ dependencies = [
     # pandas needs it to read the experiment-list .xlsx; plain pandas does not pull it in.
     "openpyxl>=3.1",
     # Decodes the camera movies for the morning camera check (FFmpeg inside the wheel). One exact
-    # version: a decoder change can change decoded pixels. 5.1.0.95 is newer but crashed (bus error)
-    # decoding an uncompressed 24-bit AVI on macOS arm64, so 5.0.0.93 is pinned.
-    "opencv-python-headless==5.0.0.93",
+    # version: a decoder change can change decoded pixels. The 5.x wheels crashed on uncompressed AVI,
+    # so the 4.x line is pinned.
+    "opencv-python-headless==4.14.0.94",
 ]
 
 [project.optional-dependencies]

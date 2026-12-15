@@ -266,7 +266,7 @@ print(report.morning_gate)  # the same words, or None when there was no control 
 **The Windows build.** PyInstaller only builds for the system it runs on, so the Windows app is built on
 GitHub. `.github/workflows/build-qc-app.yml` runs when a push changes `src/recording_qc/`, `configs/`,
 `packaging/qc_app/`, `tests/`, `scripts/`, `pyproject.toml`, `vendored.yaml` or `.gitattributes`, or when
-you click **Run workflow**. It runs the whole test suite on Linux, then on Windows runs the QC tests and
+you click **Run workflow**. It runs the whole test suite on macOS, then on Windows runs the QC tests and
 the copied-code check, builds with PyInstaller from `packaging/qc_app/qc_app.spec`, and runs
 `RecordingQC.exe --selftest`, which decodes a synthetic uncompressed movie and a small colour H.264 movie
 (`tests/fixtures/h264_x264_tag.avi`, made by `scripts/make_h264_fixture.py`, shipped inside the app) and

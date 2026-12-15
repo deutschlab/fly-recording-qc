@@ -21,9 +21,10 @@ on:
       - ".github/workflows/build-qc-app.yml"
 
 jobs:
-  # The whole suite, including the check that the copied audio core is unchanged.
+  # The whole suite on macOS, including the check that the copied audio core is unchanged. The app runs
+  # on Windows and macOS only, so the suite runs on those two systems.
   tests:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

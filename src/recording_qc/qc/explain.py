@@ -13,7 +13,13 @@ from __future__ import annotations
 
 import re
 
-from recording_qc.qc.checks import ChamberReport, CheckResult, QCReport, RecordingReport
+from recording_qc.qc.checks import (
+    CameraReport,
+    ChamberReport,
+    CheckResult,
+    QCReport,
+    RecordingReport,
+)
 
 TITLE = {
     "read_and_channel_order": "Files read, wiring order",
@@ -28,6 +34,9 @@ TITLE = {
     "clipping": "Loudness limit (clipping)",
     "mic_liveness": "Microphones follow the song",
     "song_present": "Song found",
+    "camera_file": "Camera movie read, frames not exact copies",
+    "camera_light": "Camera picture brightness",
+    "camera_focus": "Camera picture sharpness",
 }
 
 _ROW = {"U": "upper", "M": "middle", "D": "lower"}
@@ -64,6 +73,77 @@ def chamber_label(rec: RecordingReport, cham: ChamberReport) -> str:
     return f"{comp}{cham.side} chamber{setup}"
 
 
+def camera_label(cam: CameraReport) -> str:
+    """'camera 1 · left chamber (odd-numbered setup)'."""
+    return f"camera {cam.camera} · {cam.chamber}"
+
+
+_CAMERA_FILE_ADVICE = {
+    "missing": ("This camera's movie is not next to the recording. Check that the camera recorded and that "
+                "the movie was copied with the other files."),
+    "two_files": ("Two files have this camera's movie name (they differ only in upper or lower case). Keep "
+                  "the right one and run QC again."),
+    "unreadable": ("This camera's movie could not be read (details just below). Copy it from the rig computer "
+                   "again; if it happens again, check the camera cable and the recording software."),
+    "no_frames": ("This camera's movie holds no frames. Check that the camera was streaming and the "
+                  "camera cable, then record again."),
+    "size_changed": ("The frame size changed partway through this camera's movie. Check the camera settings "
+                     "in the recording software."),
+    "exact_copies": ("Every sampled frame from this camera is an exact copy (details just below), though it "
+                     "shows an image. Check the camera cable and that the camera is streaming live."),
+    "repeated_frames": ("Many frames from this camera exactly repeat the frame before (details just below). "
+                        "Check that the camera is streaming live and the camera cable."),
+    "blank": ("This camera's picture is one flat grey level (details just below). Check the lens cap, that "
+              "the chamber light is on, and the camera cable."),
+    "read_failed": ("This camera's movie stopped decoding partway through the part QC reads (details just "
+                    "below); the numbers come from the frames before that. Copy the movie again; if it "
+                    "happens again, tell whoever maintains the rig."),
+    "frame_count_mismatch": ("In the part QC reads, the movie holds a different number of frames than the "
+                             "camera's timestamp file (details just below): the movie may be cut short, or "
+                             "frames were not saved. Copy both files again; if it repeats, tell whoever "
+                             "maintains the rig."),
+}
+
+
+_BLANK_WHITE_ADVICE = ("This camera's picture is one flat level at or near full white (details just below). "
+                       "Check the light level, the lens aperture and the camera exposure.")
+
+
+def _camera_advice(check: CheckResult) -> str | None:
+    s, d, n = check.status, check.data or {}, check.name
+    if n == "camera_file":
+        if s == "fail":
+            white = (isinstance(d.get("flat_level"), int) and isinstance(d.get("saturated_grey"), int)
+                     and d["flat_level"] >= d["saturated_grey"])
+            texts = [_BLANK_WHITE_ADVICE if r == "blank" and white else _CAMERA_FILE_ADVICE[r]
+                     for r in d.get("reasons", []) if r in _CAMERA_FILE_ADVICE]
+            return " ".join(texts) or ("This camera's movie could not be checked (details just below). Copy "
+                                       "it again and run QC again.")
+        return ("The movie was read, but not every part of this check was judged (details just below): "
+                "the frame count is compared with the timestamp file only once "
+                "camera_frames_vs_timestamps_tolerance is set and the file is there, repeated frames are "
+                "judged only once camera_repeated_frames_share_above is set, and exact copies need at least "
+                "two decoded frames.")
+    if s == "unchecked":
+        what = "Brightness" if n == "camera_light" else "Sharpness"
+        if check.detail.startswith(("not measured", "not judged: the movie")):
+            return (f"{what} could not be measured (details just below). Fix the movie problem shown for "
+                    "this camera first.")
+        return (f"{what} was measured but not judged, because its limit is not set yet. The numbers are in "
+                "the details; this is not a pass.")
+    if n == "camera_light":
+        parts = []
+        if "dark" in d.get("breached", []):
+            parts.append("The camera picture is too dark (details just below). Check the lens cap, that the "
+                         "chamber light is on, and the lens aperture.")
+        if "saturated" in d.get("breached", []):
+            parts.append("Part of the camera picture is clipped white (details just below). Check the light "
+                         "level, the lens aperture and the camera exposure.")
+        return " ".join(parts) or "Check the chamber light and the lens before the first fly session."
+    return ("The camera picture is less sharp than the limit (details just below). Check the focus ring "
+            "and that the lens and the chamber lid are clean.")
+
+
 def advice(check: CheckResult) -> str | None:
     """What to do about one check result, in plain words; None when there is nothing to do."""
     s, d, n = check.status, check.data or {}, check.name
@@ -73,6 +153,8 @@ def advice(check: CheckResult) -> str | None:
         # The check itself crashed: nothing was measured, so no finding may be stated.
         return ("This check could not run (details just below), so nothing was measured. Run QC "
                 "again; if it happens again, send the message to whoever maintains the QC tool.")
+    if n in ("camera_file", "camera_light", "camera_focus"):
+        return _camera_advice(check)
     if n == "read_and_channel_order":
         if s == "fail":
             return ("These files could not be read, or their channel order does not match the rig's "
@@ -289,6 +371,37 @@ def headline(report: QCReport) -> str:
             "(each says why), so their microphones are not tested for song here.")
 
 
+NO_FLY_TEXT = "No fly recordings in this folder, which is normal for a morning check."
+
+
+def morning_headline(report: QCReport) -> str | None:
+    """One plain sentence for the morning camera check, or None when the run held no control recording."""
+    gate = report.morning_gate
+    if gate is None:
+        return None
+    n = len(report.morning)
+    by = {s: sum(1 for m in report.morning if m.worst == s) for s in ("fail", "warn", "unchecked")}
+    extra = []
+    if report.morning_still_writing:
+        extra.append(f"{_n(len(report.morning_still_writing), 'recording')} still being written, run again later")
+    if report.morning_not_checked:
+        extra.append(f"{_n(len(report.morning_not_checked), 'movie')} with no board file beside it, not checked")
+    tail = f" ({'; '.join(extra)})" if extra else ""
+    if by["fail"]:
+        return (f"{by['fail']} of {_n(n, 'morning recording')} {'has' if by['fail'] == 1 else 'have'} a camera "
+                f"problem — see the red PROBLEM items before the first fly session{tail}.")
+    if by["warn"]:
+        return f"{by['warn']} of {_n(n, 'morning recording')} need a look — see the yellow CHECK items{tail}."
+    if gate == "warn":
+        return f"Some movies in the control folder were not checked — see the yellow CHECK items{tail}."
+    if gate == "unchecked":
+        lead = ("Nothing was checked yet" if n == 0 else
+                "The cameras were read, but some camera checks are not judged yet (their limits are not "
+                "set, or a file was missing)")
+        return f"{lead} — see the purple NOT TESTED items. This is not a pass{tail}."
+    return "The cameras look fine."
+
+
 def _headline(report: QCReport) -> str:
     n = report.n_recordings
     by = {s: sum(1 for r in report.recordings if r.worst == s) for s in ("fail", "warn", "unchecked")}
@@ -300,6 +413,8 @@ def _headline(report: QCReport) -> str:
     tail = f" ({'; '.join(extra)})" if extra else ""
     also = (f"; {_n(by['unchecked'], 'recording was', 'recordings were')} not fully tested (purple)"
             if by["unchecked"] else "")
+    if report.morning_only:
+        return NO_FLY_TEXT
     if n == 0 and not extra:
         return "No recordings were found in this folder."
     if by["fail"]:

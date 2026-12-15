@@ -32,8 +32,21 @@ sources = [(str(p), str(p.parent.relative_to(PKG.parent))) for p in sorted(PKG.r
 # code that made it; the packaged folder is not a git checkout, so `git_commit` reads `unknown` there.
 build_info = [(str(REPO / "build_info.json"), ".")] if (REPO / "build_info.json").exists() else []
 
+# OpenCV's own licence and the licences of the libraries inside its wheel (FFmpeg among them) ship with
+# the app. The build stops if either file is missing.
+import importlib.util  # noqa: E402
+
+CV2_DIR = Path(importlib.util.find_spec("cv2").submodule_search_locations[0])
+cv2_licences = [CV2_DIR / "LICENSE.txt", CV2_DIR / "LICENSE-3RD-PARTY.txt"]
+missing_licences = [str(p) for p in cv2_licences if not p.is_file()]
+if missing_licences:
+    raise SystemExit(f"OpenCV licence files not found: {missing_licences}")
+
 datas = [
     (str(REPO / "pyproject.toml"), "."),
+    *[(str(p), "licenses/opencv") for p in cv2_licences],
+    # The H.264 movie --selftest decodes, so the packaged app is proven on the rig's codec.
+    (str(REPO / "tests" / "fixtures" / "h264_x264_tag.avi"), "selftest"),
     *build_info,
     *configs,
     *sources,
@@ -43,6 +56,9 @@ datas = [
 
 hiddenimports = [
     *collect_submodules("recording_qc"),           # app.py is a script, so its imports are not traced
+    # The movie reader (recording_qc.qc.video_io); pyinstaller-hooks-contrib's cv2 hook collects its
+    # binaries, FFmpeg included. The packaged --selftest decodes a movie, so a bundle without them fails.
+    "cv2",
     *collect_submodules("streamlit"),
     "tkinter", "tkinter.filedialog",            # the Browse... folder dialog, imported lazily
 ]

@@ -14,7 +14,15 @@ from pathlib import Path
 import streamlit as st
 
 from recording_qc.qc.checks import run_qc
-from recording_qc.qc.explain import TITLE, advice, chamber_label, headline, mic_states
+from recording_qc.qc.explain import (
+    TITLE,
+    advice,
+    camera_label,
+    chamber_label,
+    headline,
+    mic_states,
+    morning_headline,
+)
 from recording_qc.qc.report import (
     not_checked_html,
     overview_html,
@@ -123,11 +131,36 @@ def _check_line(c) -> None:
     st.caption(c.detail)
 
 
-def _render_results(report) -> None:
-    gate = report.gate
-    getattr(st, _BANNER[gate])(headline(report))
-    st.caption(f"Folder: {report.root}" + ("" if report.run_finder else " · song checks were OFF"))
-    st.html(tiles_html(report))
+def _render_morning(report) -> None:
+    """The morning camera check: its own verdict, separate from the fly recordings."""
+    gate = report.morning_gate
+    if gate is None:
+        return
+    st.subheader("Morning camera check")
+    st.caption("Recordings in a no-fly control folder. Only the cameras are checked here, and this verdict "
+               "is separate from the fly recordings.")
+    getattr(st, _BANNER[gate])(morning_headline(report))
+    for s in report.morning_still_writing:
+        st.markdown(f"{_ICON['unchecked']} {s}: still being written — run QC again when it has finished")
+    for s in report.morning_not_checked:
+        st.markdown(f"{_ICON['warn']} {s} — not checked")
+    for m in report.morning:
+        with st.expander(f"{_ICON[m.worst]}  {m.session}", expanded=m.worst in ("unchecked", "warn", "fail")):
+            if m.folder_hidden:
+                st.caption(f"The folder path is not shown: {m.folder_hidden}.")
+            for c in m.checks:
+                _check_line(c)
+            for cam in m.cameras:
+                st.divider()
+                st.markdown(f"**{_ICON[cam.worst]} {camera_label(cam)}**" + (f" · {cam.file}" if cam.file else ""))
+                for c in cam.checks:
+                    _check_line(c)
+    st.divider()
+    st.subheader("Fly recordings")
+
+
+def _render_saved(report) -> None:
+    """Where the report was saved (or why it was not), and the download button."""
     saved = st.session_state.get("saved_to")
     if saved:
         st.success(f"Report saved next to the recordings: {saved}")
@@ -136,6 +169,22 @@ def _render_results(report) -> None:
                    f"({st.session_state.save_error}). Use the download button instead.")
     st.download_button("⬇ Download the full report (HTML)", render_html(report),
                        file_name=f"qc_report_{report.generated_utc[:10]}.html", mime="text/html")
+
+
+def _render_results(report) -> None:
+    """The results page: the morning camera check, then the fly recordings. A morning-only run shows one
+    neutral line for the fly part, then the save notice and the download button."""
+    _render_morning(report)
+    gate = report.gate
+    if report.morning_only:
+        st.info(headline(report))           # neutral: no fly recording is normal for a morning check
+        st.caption(f"Folder: {report.root}")
+        _render_saved(report)
+        return
+    getattr(st, _BANNER[gate])(headline(report))
+    st.caption(f"Folder: {report.root}" + ("" if report.run_finder else " · song checks were OFF"))
+    st.html(tiles_html(report))
+    _render_saved(report)
     todo = todo_html(report, links=False)
     if todo:
         st.html(todo)
@@ -143,7 +192,7 @@ def _render_results(report) -> None:
     if blocked:
         st.html(blocked)
     if report.n_recordings == 0:
-        if not (report.unpaired_sessions or report.still_writing):
+        if not (report.unpaired_sessions or report.still_writing or report.morning_gate):
             st.info("No recordings were found in that folder. A recording is two files named "
                     "`<name>_daq.h5` and `<name>_2_daq.h5`; folders inside it are searched too.")
         return

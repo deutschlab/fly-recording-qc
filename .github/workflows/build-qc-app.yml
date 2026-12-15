@@ -51,14 +51,15 @@ jobs:
       - name: Install the package, the app and the build tool
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[app]" pyinstaller pytest
+          python -m pip install -e ".[app]" pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.11 pytest
 
       # The checks themselves, on Windows, from source, including end-to-end runs on synthetic h5
-      # recordings: catches a path or file-handling difference before it is frozen into the app.
+      # recordings and synthetic camera movies: catches a path, file-handling or movie-decoding
+      # difference before it is frozen into the app.
       - name: QC tests on Windows
         env:
           PYTHONUTF8: "1"
-        run: python -m pytest -q -rs tests/test_qc.py tests/test_qc_flow.py tests/test_qc_new_recordings.py tests/test_vendored.py
+        run: python -m pytest -q -rs tests/test_qc.py tests/test_qc_flow.py tests/test_qc_new_recordings.py tests/test_morning_camera.py tests/test_vendored.py
 
       - name: Record which commit this build is
         shell: pwsh
@@ -69,8 +70,9 @@ jobs:
       - name: Build the app
         run: pyinstaller packaging/qc_app/qc_app.spec --noconfirm
 
-      # The packaged program writes a synthetic recording in the delivered format, runs the full QC on
-      # it from inside the bundle, and fails unless the core checks pass and its configs are its own.
+      # The packaged program decodes a synthetic camera movie, writes a synthetic recording in the
+      # delivered format, runs the full QC on it from inside the bundle, and fails unless the movie
+      # decodes exactly, the core checks pass and its configs are its own.
       - name: Self-test the packaged app
         run: dist\RecordingQC\RecordingQC.exe --selftest
 

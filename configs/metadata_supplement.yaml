@@ -1,9 +1,9 @@
 # Supplements to the delivered experiment sheets, read by recording_qc.recordings.
 #   rows                 experiment-sheet rows a delivery is missing (none kept here)
 #   copulation_restored  copulation flags a re-delivered sheet dropped (none kept here)
-#   control_folders      folders holding no-fly control recordings; QC skips them
+#   control_folders      folders holding no-fly control recordings; QC gives them the morning camera check
 rows: []
 copulation_restored: []
 control_folders:
   - folder: empty_rec
-    provenance: No-fly control recordings (empty chambers, one per computer); QC does not check them.
+    provenance: No-fly control recordings (empty chambers, one per computer); QC gives them the morning camera check, not the fly checks.

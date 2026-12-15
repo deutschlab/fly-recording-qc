@@ -7,6 +7,10 @@ clips, the DC pedestal sits where it should, and (optionally) the recording actu
 Every check returns a `CheckResult` with a pass/info/unchecked/warn/fail status, so the caller can render a report
 and gate DAS inference on it.
 
+Recordings in a declared no-fly control folder (`metadata_supplement.yaml: control_folders`) are not
+checked as fly recordings. They get the morning camera check instead (`recording_qc.qc.morning`), with
+its own verdict, `QCReport.morning_gate`, which never moves `gate`.
+
 Thresholds come from `configs/analysis.yaml:ingest_gate`, `configs/rig.yaml`, `configs/liveness.yaml`
 and `configs/qc.yaml`, never hardcoded here.
 """
@@ -86,6 +90,50 @@ class RecordingReport:
 
 
 @dataclass
+class CameraReport:
+    """The morning check of one camera: which camera, the chamber it films, its movie, and its checks."""
+
+    camera: str
+    chamber: str
+    file: str | None
+    checks: list[CheckResult] = field(default_factory=list)
+
+    @property
+    def worst(self) -> Status:
+        return _worst(c.status for c in self.checks)
+
+
+@dataclass
+class MorningReport:
+    """The morning camera check of one recording in a no-fly control folder.
+
+    `checks` holds the recording-level camera check (`video_frames`), `cameras` one report per camera.
+    `folder_hidden` says why the folder path is not shown (a reserved machine), or is "" when it is.
+    """
+
+    session: str
+    folder: str
+    folder_hidden: str = ""
+    checks: list[CheckResult] = field(default_factory=list)
+    cameras: list[CameraReport] = field(default_factory=list)
+
+    @property
+    def worst(self) -> Status:
+        return _worst([c.status for c in self.checks] + [cam.worst for cam in self.cameras])
+
+
+@dataclass(frozen=True)
+class MorningItem:
+    """A recording found in a no-fly control folder: its session, folder, the label used in lists of
+    sessions not checked, and whether one of its files is still being written."""
+
+    session: str
+    folder: Path
+    label: str
+    still_writing: bool = False
+
+
+@dataclass
 class QCReport:
     """The whole run: provenance, every recording's report, and one overall gate for DAS inference."""
 
@@ -110,9 +158,24 @@ class QCReport:
     unpaired_sessions: list[str] = field(default_factory=list)
     # Pairs not checked because a board file is still being written. Checked later, never reported clean.
     still_writing: list[str] = field(default_factory=list)
-    # Pairs skipped because they sit in a declared no-fly control folder.
-    skipped_controls: list[str] = field(default_factory=list)
     recordings: list[RecordingReport] = field(default_factory=list)
+    # The morning camera check of every recording in a no-fly control folder. Not in `recordings`,
+    # not in `n_recordings`, and never part of `gate`.
+    morning: list[MorningReport] = field(default_factory=list)
+    # Control-folder recordings with a file still being written: listed, not checked.
+    morning_still_writing: list[str] = field(default_factory=list)
+    # Movies in a control folder with no board file of their session: listed, not checked.
+    morning_not_checked: list[str] = field(default_factory=list)
+    # The movie decoder (OpenCV version and its FFmpeg libraries) when the morning check ran, else None.
+    video_decoder: dict | None = None
+
+    @property
+    def morning_only(self) -> bool:
+        """True when the run found no fly item at all (no pair, no lone board file, no pair still being
+        written) and at least one control recording: then the exit code follows `morning_gate` alone and
+        the fly part is shown as empty, not as a problem. `gate` itself is unchanged."""
+        return (not self.recordings and not self.unpaired_sessions and not self.still_writing
+                and self.morning_gate is not None)
 
     @property
     def gate(self) -> Status:
@@ -132,6 +195,20 @@ class QCReport:
         if self.still_writing:
             statuses.append("unchecked")
         return _worst(statuses) if statuses else "fail"
+
+    @property
+    def morning_gate(self) -> Status | None:
+        """The morning camera check's own verdict, ordered as `gate`; None when the run held no
+        control-folder recording. A recording still being written makes it at least `unchecked`, a
+        movie with no board file beside it at least `warn`."""
+        if not self.morning and not self.morning_still_writing and not self.morning_not_checked:
+            return None
+        statuses = [m.worst for m in self.morning]
+        if self.morning_still_writing:
+            statuses.append("unchecked")
+        if self.morning_not_checked:
+            statuses.append("warn")
+        return _worst(statuses)
 
 
 # `unchecked` outranks `pass` because "we did not look" must never read as "we looked and it was
@@ -229,33 +306,75 @@ def _where(folder: Path, base: str, qcfg: Mapping | None, reserved: frozenset[st
     return f"{folder.name}/{base}"
 
 
+def in_control_folder(folder: Path, controls: set[str]) -> bool:
+    """Whether any part of `folder`'s absolute path is a declared no-fly control folder name
+    (case-insensitively, as Windows names folders). The chosen root and its parents count too."""
+    return any(part.casefold() in controls for part in folder.absolute().parts)
+
+
+def camera_movie_files(folder: Path, session: str, patterns: Mapping) -> dict[str, list[Path]]:
+    """The files in `folder` whose name is a camera's movie name for `session` (`qc.yaml:
+    camera_files`, `{session}` filled in), matched case-insensitively on the exact name, per camera."""
+    want = {str(p).replace("{session}", session).casefold(): str(cam) for cam, p in patterns.items()}
+    found: dict[str, list[Path]] = {cam: [] for cam in want.values()}
+    for p in sorted(folder.iterdir(), key=lambda q: q.name):
+        cam = want.get(p.name.casefold())
+        if cam is not None and p.is_file():
+            found[cam].append(p)
+    return found
+
+
+def _orphan_movies(root: Path, controls: set[str], morning_files: Mapping[tuple[Path, str], list[Path]],
+                   qcfg: Mapping, reserved: frozenset[str] | None) -> list[str]:
+    """Movies (`*.avi`) in a control folder that belong to no session with a board file there: labels for
+    the report, so they are named rather than dropped. The folder is shown only when the session the name
+    points to gets the full report (`hardware_only_reason`)."""
+    taken = {p for files in morning_files.values() for p in files}
+    out = []
+    for avi in data_paths(root, "*.avi", recursive=True, case_sensitive=False):
+        if avi in taken or not avi.is_file() or not in_control_folder(avi.parent, controls):
+            continue
+        patterns = sorted((str(v) for v in dict(qcfg["camera_files"]).values()), key=len, reverse=True)
+        base = avi.name
+        for pat in patterns:
+            head, _, tail = pat.partition("{session}")
+            if avi.name.casefold().endswith(tail.casefold()) and avi.name.casefold().startswith(head.casefold()):
+                base = avi.name[len(head): len(avi.name) - len(tail)]
+                break
+        shown = (f"{avi.parent.name}/{avi.name}" if not hardware_only_reason(base, qcfg, reserved)
+                 else avi.name)
+        out.append(f"{shown} (no board file of this session beside it)")
+    return sorted(out)
+
+
 def _discover_pairs(root: Path, qcfg: Mapping | None = None,
                     reserved: frozenset[str] | None = None
-                    ) -> tuple[list[tuple[str, Path, Path, Path]], list[str], list[str], list[str]]:
+                    ) -> tuple[list[tuple[str, Path, Path, Path]], list[str], list[str], list[MorningItem]]:
     """Every complete `_daq.h5` / `_2_daq.h5` pair under `root`, as (session, folder, daq1, daq2).
 
     Pairs are found by globbing and folding the `_2_daq` suffix, so this works on any folder of
     recordings, not only the training-corpus layout.
 
-    Returns `(complete_pairs, unpaired, still_writing, skipped_controls)`. The last three are labels
-    returned rather than only warned about: each names a session absent from every count QC reports,
-    and a warning is lost the moment stderr is redirected.
+    Returns `(complete_pairs, unpaired, still_writing, morning)`. `unpaired` and `still_writing` are
+    labels returned rather than only warned about: each names a session absent from every count QC
+    reports, and a warning is lost the moment stderr is redirected. `morning` holds every session with
+    a board file in a no-fly control folder (`in_control_folder`), paired or not: these get the morning
+    camera check, never the fly checks. With `qcfg`, a morning session whose board files or camera
+    movies (`qc.yaml: camera_files`) are still being written is marked so.
     """
     boards: dict[tuple[Path, str], dict[str, Path]] = {}
     controls = {c.casefold() for c in load_control_folders()}
-    skipped: set[str] = set()
+    morning_files: dict[tuple[Path, str], list[Path]] = {}
     # Case-insensitive, as Windows names files: `X_DAQ.H5` is a board file too.
     for h5 in data_paths(root, "*_daq.h5", recursive=True, case_sensitive=False):
         parsed = _board_of(h5.name)
         if parsed is None or not h5.is_file():
             continue
         base, which = parsed
-        # A no-fly control has no sheet, so QC would render it as a fly recording whose metadata
-        # failed to parse and then report "no song" on a chamber that correctly has none. Only the
-        # folders BELOW the chosen root are tested (choosing a control folder itself checks it), and
-        # case-insensitively, as Windows names them.
-        if any(part.casefold() in controls for part in h5.relative_to(root).parts[:-1]):
-            skipped.add(_where(h5.parent, base, qcfg, reserved))
+        # A no-fly control has no sheet and no song, so as a fly recording it would read as a broken
+        # sheet and a silent chamber. It gets the morning camera check instead.
+        if in_control_folder(h5.parent, controls):
+            morning_files.setdefault((h5.parent, base), []).append(h5)
             continue
         boards.setdefault((h5.parent, base), {})[which] = h5
     pairs: list[tuple[str, Path, Path, Path]] = []
@@ -279,11 +398,22 @@ def _discover_pairs(root: Path, qcfg: Mapping | None = None,
             "split across both boards, so neither chamber of these sessions can be reconstructed — "
             "the missing file has to be delivered.", stacklevel=2)
     writing: list[str] = []
-    if qcfg is not None and pairs:
-        busy = _still_writing([f for _, _, d1, d2 in pairs for f in (d1, d2)], qcfg)
+    if qcfg is not None and morning_files:
+        for (folder, base), files in morning_files.items():
+            files += [p for ps in camera_movie_files(folder, base, qcfg["camera_files"]).values() for p in ps]
+            files += list(_video_timestamp_files(folder, base).values())
+    busy: set[Path] = set()
+    if qcfg is not None and (pairs or morning_files):
+        busy = _still_writing([f for _, _, d1, d2 in pairs for f in (d1, d2)]
+                              + [f for fs in morning_files.values() for f in fs], qcfg)
         writing = [_where(folder, base, qcfg, reserved) for base, folder, d1, d2 in pairs if {d1, d2} & busy]
         pairs = [p for p in pairs if not ({p[2], p[3]} & busy)]
-    return pairs, unpaired, writing, sorted(skipped)
+    morning = [MorningItem(base, folder, _where(folder, base, qcfg, reserved), bool(set(files) & busy))
+               for (folder, base), files in sorted(morning_files.items(), key=lambda kv: str(kv[0]))]
+    if qcfg is not None:
+        orphans = _orphan_movies(root, controls, morning_files, qcfg, reserved)
+        morning += [MorningItem("", root, label, False) for label in orphans]
+    return pairs, unpaired, writing, morning
 
 
 def _ac_rms_rows(nine: np.ndarray) -> np.ndarray:
@@ -721,13 +851,20 @@ def _scrub(text: str, folder: Path | None) -> str:
     return text
 
 
+def _scrub_value(v, folder: Path | None):
+    """`v` with the folder path replaced in every string it holds, inside dicts, lists and tuples too."""
+    if isinstance(v, str):
+        return _scrub(v, folder)
+    if isinstance(v, dict):
+        return {k: _scrub_value(x, folder) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return type(v)(_scrub_value(x, folder) for x in v)
+    return v
+
+
 def _scrub_check(c: CheckResult, folder: Path | None) -> CheckResult:
-    data = dict(c.data or {})
-    if isinstance(data.get("error"), str):
-        data["error"] = _scrub(data["error"], folder)
-    if "problems" in data:
-        data["problems"] = [_scrub(str(p), folder) for p in data["problems"]]
-    return CheckResult(c.name, c.status, _scrub(c.detail, folder), data)
+    """The check with the folder path replaced in its detail and in every string of its data."""
+    return CheckResult(c.name, c.status, _scrub(c.detail, folder), _scrub_value(dict(c.data or {}), folder))
 
 
 def _hardware_only(report: RecordingReport, reason: str, folder: Path | None = None) -> RecordingReport:
@@ -1113,6 +1250,17 @@ def _video_timestamp_files(folder: Path, session: str) -> dict[str, Path]:
     return found
 
 
+def read_timestamps(path: Path) -> np.ndarray:
+    """A camera timestamp file's `timeStamps` rows, one per saved frame: column 0 the computer's clock
+    (s), column 1 the camera's own clock (ns). Refuses any other shape, or fewer than 3 rows."""
+    import h5py
+    with h5py.File(path, "r") as f:
+        ts = np.asarray(f["timeStamps"][()], dtype=np.float64)
+    if ts.ndim != 2 or ts.shape[1] < 2 or ts.shape[0] < 3:
+        raise ValueError(f"timeStamps has shape {ts.shape}; expected (frames, 2)")
+    return ts
+
+
 class FrameContentError(ValueError):
     """A timestamp file that opens and has the right shape but whose frame times cannot be counted
     (the rate changed, or the clock ran backwards). Warns even where the files are required: the file
@@ -1128,11 +1276,7 @@ def _frame_gaps(path: Path, qcfg: Mapping) -> dict:
     without ambiguity. Gaps in the first `video_startup_s` seconds are listed apart from the rest: the
     cameras lose about a second while starting.
     """
-    import h5py
-    with h5py.File(path, "r") as f:
-        ts = np.asarray(f["timeStamps"][()], dtype=np.float64)
-    if ts.ndim != 2 or ts.shape[1] < 2 or ts.shape[0] < 3:
-        raise ValueError(f"timeStamps has shape {ts.shape}; expected (frames, 2)")
+    ts = read_timestamps(path)
     cam = ts[:, 1]
     dt = np.diff(cam)
     if not np.all(np.isfinite(dt)) or np.any(dt <= 0):
@@ -1254,6 +1398,9 @@ def run_qc(root: str | Path, run_finder: bool = True, rig: dict | None = None,
     `dead_mic` passes it.
     `progress`, if given, is called `(done, total, session)` before each recording and once at the end,
     so a UI can show a progress bar. `qc_cfg` overrides `configs/qc.yaml` (tests pass `size_probe_s: 0`).
+
+    Recordings in a no-fly control folder get the morning camera check (`recording_qc.qc.morning`)
+    into `morning`, after the fly recordings. Only that path opens a movie.
     """
     root = Path(root)
     rig = rig or load_rig_config()
@@ -1264,19 +1411,43 @@ def run_qc(root: str | Path, run_finder: bool = True, rig: dict | None = None,
     # Read once, before any audio: an unset reservation stops the run here, and every recording is
     # judged against the same set.
     reserved = reserved_computers() if qcfg["hardware_only_reserved"] else frozenset()
-    pairs, unpaired, writing, skipped = _discover_pairs(root, qcfg, reserved)
+    from .camera_measures import camera_settings
+    cameras = camera_settings(qcfg)      # every morning camera key read here: a missing one stops the run
+    pairs, unpaired, writing, morning_items = _discover_pairs(root, qcfg, reserved)
     if not pairs:
         warnings.warn(f"run_qc: no complete DAQ pairs (*_daq.h5 + *_2_daq.h5) ready to check under {root}",
                       stacklevel=2)
+    orphans = [m.label for m in morning_items if not m.session]
+    morning_items = [m for m in morning_items if m.session]
+    ready = [m for m in morning_items if not m.still_writing]
+    total = len(pairs) + len(ready)
     reports = []
     for i, (s, f, d1, d2) in enumerate(pairs):
         if progress is not None:
-            progress(i, len(pairs), s)
+            progress(i, total, s)
         reports.append(_check_recording(s, f, d1, d2, rig, gate, live, run_finder, qcfg, reserved))
-    if progress is not None and pairs:
-        progress(len(pairs), len(pairs), "done")
+    morning: list[MorningReport] = []
+    decoder = None
+    if ready:
+        from .morning import check_morning, decoder_provenance
+        decoder = decoder_provenance()
+        for j, item in enumerate(ready):
+            def step(what: str, j: int = j, item: MorningItem = item) -> None:
+                if progress is not None:
+                    progress(len(pairs) + j, total, f"morning check {item.session}: {what}")
+            step("starting")
+            morning.append(check_morning(item, qcfg, cameras, reserved, step))
+    # A root inside a control folder can name a reserved recording's path (one checked, still being
+    # written, or an orphan movie), so while any machine or session is held back it is shown as a
+    # placeholder.
+    shown_root = str(root)
+    held_back = bool(reserved) or bool(qcfg["hardware_only_sessions"])
+    if held_back and in_control_folder(root, {c.casefold() for c in load_control_folders()}):
+        shown_root = "<recording folder>"
+    if progress is not None and total:
+        progress(total, total, "done")
     return QCReport(
-        root=str(root),
+        root=shown_root,
         generated_utc=datetime.now(UTC).isoformat(),
         git_commit=git_commit(),
         git_dirty=git_dirty(),
@@ -1288,6 +1459,9 @@ def run_qc(root: str | Path, run_finder: bool = True, rig: dict | None = None,
         app_build=_app_build(),
         unpaired_sessions=unpaired,
         still_writing=writing,
-        skipped_controls=skipped,
         recordings=reports,
+        morning=morning,
+        morning_still_writing=[m.label for m in morning_items if m.still_writing],
+        morning_not_checked=orphans,
+        video_decoder=decoder,
     )

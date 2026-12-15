@@ -72,3 +72,52 @@ hardware_only_reserved: true  # a recording from a reserved machine (configs/res
                           # An id with no machine counts only while some machine is reserved.
 hardware_only_sessions: []  # further sessions (full session ids) that get the hardware-only report, even with
                           # hardware_only_reserved off.
+
+# The morning camera check: recordings in a no-fly control folder (metadata_supplement.yaml:
+# control_folders) get it instead of the fly checks, with its own verdict. Every graded limit below is
+# null until it is calibrated on the lab's morning recordings: a null limit reads NOT TESTED with the
+# measured values, never OK.
+camera_files:             # each camera's movie, by exact name, matched case-insensitively; {session} is the
+  "1": "{session}.avi"    # recording's session id. Camera 1 (no "_2") films the left, odd-numbered chamber;
+  "2": "{session}_2.avi"  # camera 2 the right, even-numbered chamber.
+camera_chambers:          # how the report names the chamber each camera films.
+  "1": "left chamber (odd-numbered setup)"
+  "2": "right chamber (even-numbered setup)"
+camera_read_s: 60.0       # seconds of each movie read after the camera's start-up (video_startup_s), on
+                          # the camera clock of its timestamp file; reading stops there. Sampling, flicker,
+                          # drift and the frame-count comparison use this window. Frames lost over the whole
+                          # run are the video_frames check's job.
+camera_read_frames_without_timestamps: 6300  # frames read when a camera has no usable timestamp file
+                          # (60 s at the rig cameras' 105 frames per second). The movie header's frame rate
+                          # is never used, so the window is set in frames here, start-up included.
+camera_count_whole_movie: true  # after the read window, count the rest of the movie (grab only, no
+                          # measures) and compare all its frames with all the timestamp rows. false: the frame
+                          # count is compared only over the read window, which shows only that the movie
+                          # covers the window. Counting costs a few ms per frame of the whole movie.
+camera_sample_frames: 16  # frames sampled at even positions after video_startup_s for the brightness,
+                          # noise and sharpness measures, each with the frame after it (the sensor noise
+                          # comes from the difference of the two). Brightness of every decoded frame is also
+                          # kept, for flicker and drift.
+camera_drift_edge_share: 0.1  # start-to-end drift compares the mean brightness of the first and the last
+                          # this share of the frames used.
+camera_report_decimals: 8 # every measured value in the report is rounded to this many decimals.
+camera_frames_vs_timestamps_tolerance: null  # whole frames. Frames differing from the timestamp rows by
+                          # more than this fails: over the whole movie, or over the read window when
+                          # camera_count_whole_movie is false. null: the difference is reported, not judged.
+camera_repeated_frames_share_above: null  # share 0-1 of the decoded frames in the read window that exactly
+                          # repeat the frame before. Above this fails (repeated frames: a camera that stalls
+                          # on a compressed movie repeats frames without every frame being a copy). null:
+                          # reported, not judged.
+camera_dark_mean_below: null  # grey level 0-255. A sampled frame whose mean grey is below this fails
+                          # (covered lens, light off). null: not judged.
+camera_saturated_grey: 250  # grey level 0-255 counted as clipped white. Compressed movies (H.264) decode
+                          # clipped pixels a few levels below 255, so the share at exactly 255 under-reads
+                          # clipping; it is still reported, as information.
+camera_saturated_share_above: null  # share 0-1. A sampled frame with more of its pixels at or above
+                          # camera_saturated_grey than this fails (clipped white). null: not judged.
+camera_focus_laplacian_below: null  # noise-corrected variance of the Laplacian of the mean image, divided
+                          # by its mean grey squared (camera_measures.sharpness). Below this fails. null: not judged.
+camera_focus_tenengrad_below: null  # the same for the Tenengrad (Sobel) measure. null: not judged.
+camera_focus_min_mean_grey: 5  # grey level 0-255. Sharpness is not measured on a picture darker than this
+                          # (or a flat one): divided by a mean grey near 0, a covered camera would read as
+                          # extremely sharp.

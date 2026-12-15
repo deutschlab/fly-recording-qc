@@ -6,8 +6,12 @@ a to-do list in plain words, an overview table of every recording and chamber, a
 recording with each chamber's microphones drawn on their 3x3 layout. The measured details sit under
 each finding in small type, and the provenance at the foot.
 
-The JSON carries the same content plus the overall `gate` (`pass`/`unchecked`/`warn`/`fail`), for any
-script that needs a machine-readable verdict.
+Recordings from a no-fly control folder get their own section, the morning camera check, with its own
+verdict. It sits above the fly recordings and never changes their verdict.
+
+The JSON carries the same content plus the overall `gate` (`pass`/`unchecked`/`warn`/`fail`) and the
+morning camera check's `morning_gate` (the same words, or null when the run held no control
+recording), for any script that needs a machine-readable verdict.
 """
 
 from __future__ import annotations
@@ -17,7 +21,15 @@ from dataclasses import asdict
 from pathlib import Path
 
 from recording_qc.qc.checks import QCReport
-from recording_qc.qc.explain import TITLE, advice, chamber_label, headline, mic_states
+from recording_qc.qc.explain import (
+    TITLE,
+    advice,
+    camera_label,
+    chamber_label,
+    headline,
+    mic_states,
+    morning_headline,
+)
 from recording_qc.qc.viz import mic_state_grid_html
 
 _COLOR = {"pass": "#2e7d32", "info": "#5f6b7a", "unchecked": "#5a4b8a",
@@ -272,8 +284,7 @@ def _tiles(report: QCReport) -> str:
 def _not_checked(report: QCReport) -> str:
     blocks = []
     for title, items, status in (("Missing a board file (not checked)", report.unpaired_sessions, "warn"),
-                                 ("Still being written (not checked)", report.still_writing, "unchecked"),
-                                 ("Skipped: no-fly control folders", report.skipped_controls, "info")):
+                                 ("Still being written (not checked)", report.still_writing, "unchecked")):
         if items:
             lis = "".join(f"<li>{_esc(x)}</li>" for x in items)
             blocks.append(f'<div style="margin:8px 0;padding:8px 12px;border-left:4px solid {_COLOR[status]};'
@@ -282,9 +293,96 @@ def _not_checked(report: QCReport) -> str:
     return "".join(blocks)
 
 
+def _morning_card(i: int, m) -> str:
+    """One control-folder recording: its camera timestamp check, then one block per camera."""
+    rows = "".join(_check_row(c) for c in m.checks)
+    cams = "".join(
+        f'<div class="cham" data-status="{cam.worst}" style="border-left:4px solid {_COLOR[cam.worst]};'
+        f'background:#fafbfc;margin:10px 0 10px 8px;padding:8px 12px;border-radius:5px">'
+        f'<div style="font-weight:700;margin-bottom:6px">{_esc(camera_label(cam))}'
+        + (f' · <span style="font-weight:400">{_esc(cam.file)}</span>' if cam.file else "")
+        + f' {_badge(cam.worst)}</div>{"".join(_check_row(c) for c in cam.checks)}</div>'
+        for cam in m.cameras)
+    folder = (f'<div style="color:{_MUTED};font-size:12px;margin:2px 0 6px">{_esc(m.folder)}</div>' if m.folder
+              else "")
+    if m.folder_hidden:
+        folder += (f'<div style="color:{_MUTED};font-size:12px;margin:2px 0 6px">The folder path is not shown: '
+                   f'{_esc(m.folder_hidden)}.</div>')
+    open_attr = " open" if m.worst in ("unchecked", "warn", "fail") else ""
+    return (f'<details id="morning{i}" class="mrec" data-status="{m.worst}"{open_attr} '
+            f'style="border:1px solid #dde2e8;border-left:6px solid {_COLOR[m.worst]};'
+            f'background:{_BG[m.worst]};border-radius:6px;padding:4px 16px 12px;margin:14px 0">'
+            f'<summary style="cursor:pointer;font-weight:700;font-size:15px;padding:9px 0">'
+            f'<h3 style="display:inline;font-size:inherit;margin:0">{_esc(m.session)}</h3> '
+            f'{_badge(m.worst)}</summary>{folder}'
+            f'<button type="button" class="qcbtn small" aria-pressed="false" onclick="qcMeas(this)">'
+            f'Show measurements</button>'
+            f'<div style="background:#fff;border-radius:5px;padding:2px 10px;margin-top:6px">{rows}</div>'
+            f'{cams}</details>')
+
+
+def _morning_todo(report: QCReport) -> str:
+    """The morning section's to-do: each camera finding that needs action or was not tested, once per
+    piece of advice, with every place it applies."""
+    rank = {"fail": 0, "warn": 1, "unchecked": 2}
+    grouped: dict[tuple[int, str, str], list[str]] = {}
+    for m in report.morning:
+        places = [(_esc(m.session), c) for c in m.checks]
+        places += [(f"{_esc(m.session)} · {_esc(camera_label(cam))}", c) for cam in m.cameras for c in cam.checks]
+        for where, c in places:
+            a = advice(c)
+            if a and c.status in rank:
+                grouped.setdefault((rank[c.status], c.status, a), []).append(
+                    where + (f' — <span style="color:{_MUTED}">{_esc(c.detail)}</span>' if c.detail else ""))
+    for s in report.morning_still_writing:
+        grouped.setdefault((2, "unchecked", "Still being written. Run QC again once the recording has finished."),
+                           []).append(_esc(s))
+    for s in report.morning_not_checked:
+        grouped.setdefault((1, "warn", ("A movie in the control folder has no board file of its session beside "
+                            "it, so it was not checked. Copy the recording's other files, or move the movie "
+                            "out of the control folder.")), []).append(_esc(s))
+    if not grouped:
+        return ""
+    lis = "".join(f'<li style="margin:8px 0">{_badge(st)} {_esc(text)}<br>'
+                  f'<span style="font-size:12.5px">{"<br>".join(wheres)}</span></li>'
+                  for (r, st, text), wheres in sorted(grouped.items(), key=lambda kv: kv[0][0]))
+    return ('<h3 style="font-size:14px;margin:10px 0 2px">What to do about the cameras</h3>'
+            f'<ul style="list-style:none;padding-left:0;margin:0">{lis}</ul>')
+
+
+def morning_section_html(report: QCReport) -> str:
+    """The morning camera check: its own verdict, its to-do list and a card per control recording; ""
+    when the run held no control recording."""
+    gate = report.morning_gate
+    if gate is None:
+        return ""
+    cards = "".join(_morning_card(i, m) for i, m in enumerate(report.morning))
+    return (f'<h2 id="morning" style="font-size:16px;margin:22px 0 6px">Morning camera check</h2>'
+            f'<div style="font-size:12.5px;color:{_MUTED}">Recordings in a no-fly control folder. Only the '
+            'cameras are checked here, and this verdict is separate from the fly recordings below.</div>'
+            f'<div style="margin:10px 0;padding:12px 16px;border-radius:6px;background:{_BG[gate]};'
+            f'border:1px solid {_COLOR[gate]}"><div style="font-size:15px;font-weight:700">{_badge(gate)} '
+            f'&nbsp;{_esc(morning_headline(report))}</div></div>'
+            f'{_morning_todo(report)}{cards}')
+
+
+def _fly_banner(report: QCReport) -> str:
+    """The fly recordings' verdict, tiles and to-do list. A morning-only run (`QCReport.morning_only`) shows
+    one neutral grey line instead: no fly recording is normal for a morning check."""
+    if report.morning_only:
+        return (f'<div class="nofly" style="margin:14px 0;padding:12px 16px;border-radius:6px;background:{_BG["info"]};'
+                f'border:1px solid {_COLOR["info"]}"><div style="font-size:16px;font-weight:700">'
+                f'<span style="background:{_COLOR["info"]};color:#fff;border-radius:4px;padding:1px 7px;'
+                f'font-size:11px;font-weight:600">NO FLY RECORDINGS</span> &nbsp;{_esc(headline(report))}</div></div>')
+    gate = report.gate
+    return (f'<div style="margin:14px 0;padding:12px 16px;border-radius:6px;background:{_BG[gate]};'
+            f'border:1px solid {_COLOR[gate]}">'
+            f'<div style="font-size:16px;font-weight:700">{_badge(gate)} &nbsp;{_esc(headline(report))}</div>'
+            f'</div>{_tiles(report)}{_todo(report)}')
+
+
 def render_html(report: QCReport) -> str:
     """Return the full self-contained HTML page for a `QCReport`."""
-    gate = report.gate
     cards = "".join(_recording_card(i, r, report.root) for i, r in enumerate(report.recordings))
     has_issues = any(r.worst in ("unchecked", "warn", "fail") for r in report.recordings)
     filters = ('<div style="margin:12px 0">'
@@ -297,6 +395,9 @@ def render_html(report: QCReport) -> str:
              else f"commit {report.git_commit}" + (" (uncommitted changes)" if report.git_dirty else ""))
     shas = " · ".join(f"{k} {v}" for k, v in {"rig": report.rig_config_sha, **report.config_shas}.items())
     finder = "" if report.run_finder else " · song checks turned OFF"
+    if report.video_decoder:
+        finder += (f" · movie decoder OpenCV {report.video_decoder.get('opencv')} "
+                   f"({report.video_decoder.get('ffmpeg')})")
     short = Path(str(report.root)).name or str(report.root)
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -320,7 +421,7 @@ cursor:pointer;font-size:13px}}
 .qcbtn.active{{background:#e3ecf5;border-color:#5f97c9;font-weight:600}}
 @media (pointer:coarse){{.qcbtn{{min-height:44px;padding:10px 16px}}}}
 .okd{{display:none}}
-details.rec.showm .okd{{display:block}}
+details.rec.showm .okd,details.mrec.showm .okd{{display:block}}
 body.issues-only details.rec[data-status="pass"],body.issues-only details.rec[data-status="info"],
 body.issues-only .ov tr[data-status="pass"],body.issues-only .ov tr[data-status="info"],
 body.issues-only .cham[data-status="pass"],body.issues-only .cham[data-status="info"],
@@ -352,17 +453,14 @@ addEventListener('hashchange', qcOpen); addEventListener('DOMContentLoaded', qcO
 <body>
 <h1 style="margin-bottom:2px">Recording QC</h1>
 <div style="color:{_MUTED};font-size:13px">{_esc(report.root)} · {_esc(report.generated_utc[:16].replace("T", " "))} UTC</div>
-<div style="margin:14px 0;padding:12px 16px;border-radius:6px;background:{_BG[gate]};
-border:1px solid {_COLOR[gate]}">
-<div style="font-size:16px;font-weight:700">{_badge(gate)} &nbsp;{_esc(headline(report))}</div>
-</div>
-{_tiles(report)}
-{_todo(report)}
+{morning_section_html(report)}
+{'<h2 style="font-size:16px;margin:22px 0 6px">Fly recordings</h2>' if report.morning_gate else ''}
+{_fly_banner(report)}
 {_not_checked(report)}
 {filters}
 {_overview(report)}
-<h2 style="font-size:16px;margin:22px 0 6px">Details per recording</h2>
-{cards or f'<p style="color:{_MUTED}">No recording was checked.</p>'}
+{'' if report.morning_only else '<h2 style="font-size:16px;margin:22px 0 6px">Details per recording</h2>'}
+{cards or ('' if report.morning_only else f'<p style="color:{_MUTED}">No recording was checked.</p>')}
 <div style="color:{_MUTED};font-size:11px;margin-top:28px;border-top:1px solid #eef1f4;padding-top:8px">
 Generated {_esc(report.generated_utc)} · {_esc(build)} · configs: {_esc(shas)}{finder}
 </div>
@@ -389,12 +487,15 @@ def write_json_report(report: QCReport, path: str | Path) -> Path:
     """Write the machine-readable report (with the overall `gate`) to `path` and return it.
 
     `gate` is `pass`/`unchecked`/`warn`/`fail`. `unchecked` means at least one chamber or file was not
-    tested -- it is not a pass.
+    tested -- it is not a pass. `morning_gate` is the morning camera check's verdict in the same words,
+    or null when the run held no control-folder recording; it never changes `gate`.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = asdict(report)
     payload["gate"] = report.gate
+    payload["morning_gate"] = report.morning_gate
+    payload["morning_only"] = report.morning_only
     # allow_nan=False: Python's default emits a bare `NaN`, which is NOT valid JSON, so a single
     # non-finite value would silently produce a report no strict reader (JSON.parse, jq, serde) can
     # load. Fail loud here instead.

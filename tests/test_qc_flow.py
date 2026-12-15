@@ -344,15 +344,17 @@ def test_a_lone_board_2_file_is_named(tmp_path):
     assert unpaired == ["a/r (only board 2)"]
 
 
-def test_control_folders_below_the_root_are_skipped_and_listed_but_the_root_itself_is_checked(tmp_path):
+def test_control_folders_go_to_the_morning_list_below_the_root_and_as_the_root_itself(tmp_path):
     ctrl = min(qc.load_control_folders())
     for d in (tmp_path / ctrl.upper(), tmp_path / "flies"):
         _touch(d / "r_daq.h5")
         _touch(d / "r_2_daq.h5")
-    pairs, _, _, skipped = qc._discover_pairs(tmp_path)
-    assert [p[1].name for p in pairs] == ["flies"] and len(skipped) == 1
-    pairs_inside, _, _, skipped_inside = qc._discover_pairs(tmp_path / ctrl.upper())
-    assert len(pairs_inside) == 1 and skipped_inside == [], "choosing a control folder itself must check it"
+    pairs, _, _, morning = qc._discover_pairs(tmp_path)
+    assert [p[1].name for p in pairs] == ["flies"]
+    assert [(m.session, m.folder.name) for m in morning] == [("r", ctrl.upper())]
+    pairs_inside, _, _, morning_inside = qc._discover_pairs(tmp_path / ctrl.upper())
+    assert pairs_inside == [], "a control folder chosen as the root was checked as a fly recording"
+    assert [m.session for m in morning_inside] == ["r"]
 
 
 def test_a_board_file_modified_just_now_is_held_back_as_still_writing(tmp_path):
